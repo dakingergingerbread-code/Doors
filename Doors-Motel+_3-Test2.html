@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOORS: MOTEL + // Update 3: THE ROOMS</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+    input { user-select: text; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #050407; font-family: 'Georgia', serif; color: #f5e6c8; }
+    body > canvas { position: fixed; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; }
+
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+    #crosshair { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,240,210,0.75); transform: translate(-50%,-50%); box-shadow: 0 0 6px #000; transition: transform 0.1s, background 0.1s; }
+    #crosshair.active { transform: translate(-50%,-50%) scale(1.8); background: #ffd875; }
+    #prompt { position: absolute; top: 56%; left: 50%; transform: translateX(-50%); background: rgba(15,10,8,0.88); border: 1px solid #8a6d3b; padding: 6px 14px; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 14px; color: #ffebc2; display: none; text-shadow: 0 1px 2px #000; }
+    #lobby-banner { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: rgba(18,12,8,0.86); border: 1px solid #c99e57; padding: 8px 20px; border-radius: 5px; font-family: 'Courier New', monospace; font-size: 13px; color: #ffe7b3; text-align: center; display: none; letter-spacing: 1px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); }
+
+    #top-left { position: absolute; top: 18px; left: 20px; display: flex; flex-direction: column; gap: 5px; font-family: 'Courier New', monospace; }
+    .bar-wrap { width: 235px; height: 15px; background: rgba(10,8,8,0.82); border: 1px solid #5c4628; border-radius: 3px; overflow: hidden; position: relative; }
+    .bar-fill { height: 100%; transition: width 0.15s; }
+    #hp-fill { background: linear-gradient(90deg, #8b1a1a, #d93838); width: 100%; }
+    #shield-fill { background: linear-gradient(90deg, #c99714, #fff078); width: 0%; }
+    #bat-fill { background: linear-gradient(90deg, #b58928, #ffd55e); width: 100%; }
+    #fuel-fill { background: linear-gradient(90deg, #c94e14, #ff9933); width: 100%; }
+    #shake-fill { background: linear-gradient(90deg, #2d8a4e, #98ffbc); width: 100%; }
+    .bar-label { position: absolute; inset: 0; font-size: 10px; line-height: 13px; padding-left: 6px; color: #fff; text-shadow: 1px 1px 2px #000; }
+    #stats-row { display: flex; gap: 12px; font-size: 12px; color: #ffd97d; text-shadow: 1px 1px 3px #000; margin-top: 2px; }
+    .badge { display: none; background: rgba(255,200,60,0.2); border: 1px solid #ffd05b; color: #ffe699; padding: 2px 8px; border-radius: 3px; font-size: 11px; width: fit-content; }
+    #skel-badge { background: rgba(165,120,255,0.24); border-color: #c299ff; color: #eadbff; }
+    #crux-badge { background: rgba(77,210,255,0.22); border-color: #5ce1ff; color: #d4f7ff; }
+    #crouch-badge { background: rgba(90,170,255,0.2); border-color: #6ab7ff; color: #bfe0ff; }
+    #vit-badge { background: rgba(60,230,120,0.22); border-color: #49e680; color: #baffd0; }
+    #star-badge { background: rgba(255,235,100,0.25); border-color: #ffe866; color: #fff8c2; }
+    #godbuff-badge { background: rgba(255,225,90,0.25); border-color: #ffe066; color: #fff3b0; }
+    #speedbuff-badge { background: rgba(0,255,213,0.2); border-color: #00ffd5; color: #b8fff3; }
+    #glitched-badge { background: rgba(180,50,255,0.28); border-color: #d56bff; color: #f4d4ff; }
+
+    #door-counter { position: absolute; top: 18px; right: 24px; font-family: 'Courier New', monospace; text-align: right; text-shadow: 0 2px 6px #000; }
+    #door-counter .num { font-size: 30px; font-weight: bold; color: #f5d284; }
+    #door-counter .sub { font-size: 11px; color: #b09872; letter-spacing: 2px; }
+    #objective-box { margin-top: 6px; font-size: 12px; color: #8be0ff; background: rgba(8,18,28,0.85); border: 1px solid #3c7ea6; padding: 5px 10px; border-radius: 4px; display: none; }
+
+    #hotbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; font-family: 'Courier New', monospace; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+    .slot { min-width: 112px; padding: 6px 10px; border-radius: 4px; background: rgba(12,9,7,0.86); border: 1px solid #594429; font-size: 11px; color: #d6c3a3; text-align: center; }
+    .slot.active { border-color: #ffd56b; color: #fff2cc; box-shadow: 0 0 10px rgba(255,213,107,0.25); }
+    .slot.crux-active { border-color: #5ce1ff; color: #d6f8ff; box-shadow: 0 0 14px rgba(92,225,255,0.45); }
+    .slot.lighter-active { border-color: #ff9933; color: #ffe1bd; box-shadow: 0 0 12px rgba(255,153,51,0.4); }
+    .slot.shake-active { border-color: #8cffb3; color: #d9ffe6; box-shadow: 0 0 12px rgba(140,255,179,0.4); }
+    .slot.star-active { border-color: #ffe866; color: #fff8c7; box-shadow: 0 0 12px rgba(255,232,102,0.45); }
+    .slot b { color: #ffd97d; }
+
+    /* Through-wall Starlight HUD beacons */
+    #starlight-markers { position: fixed; inset: 0; pointer-events: none; z-index: 9; overflow: hidden; }
+    .sl-marker { position: absolute; transform: translate(-50%,-50%); font-family: 'Courier New', monospace; font-size: 11px; font-weight: bold; color: #fff4a3; text-shadow: 0 0 8px #ffaa00, 0 1px 2px #000; display: flex; flex-direction: column; align-items: center; }
+    .sl-diamond { width: 12px; height: 12px; border: 2px solid #ffe866; background: rgba(255,232,102,0.35); transform: rotate(45deg); margin-bottom: 3px; box-shadow: 0 0 10px #ffd000; }
+
+    #hide-overlay { position: fixed; inset: 0; pointer-events: none; display: none; background: repeating-linear-gradient(0deg, rgba(8,5,3,0.94) 0px, rgba(8,5,3,0.94) 24px, rgba(0,0,0,0.15) 24px, rgba(0,0,0,0.15) 44px); box-shadow: inset 0 0 140px #000; }
+    #hide-status { position: fixed; top: 14%; left: 50%; transform: translateX(-50%); font-family: 'Courier New', monospace; font-size: 13px; color: #a3e6b8; background: rgba(0,0,0,0.78); border: 1px solid #4d8a61; padding: 5px 14px; border-radius: 4px; display: none; pointer-events: none; }
+    #damage-vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 40%, rgba(190,0,0,0.85) 100%); transition: opacity 0.2s; }
+    #slash-overlay { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 26; background: linear-gradient(135deg, transparent 46%, rgba(255,30,30,0.9) 49%, rgba(255,220,220,0.95) 50%, rgba(255,30,30,0.9) 51%, transparent 54%), linear-gradient(45deg, transparent 46%, rgba(255,30,30,0.85) 49%, rgba(255,220,220,0.9) 50%, rgba(255,30,30,0.85) 51%, transparent 54%); transition: opacity 0.12s; }
+    #vit-vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 52%, rgba(45,220,110,0.35) 100%); transition: opacity 0.3s; }
+    #star-vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 52%, rgba(255,225,80,0.32) 100%); transition: opacity 0.3s; }
+    #crux-vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 50%, rgba(80,215,255,0.36) 100%); transition: opacity 0.25s; }
+    #glitched-fx { position: fixed; inset: 0; pointer-events: none; display: none; background: repeating-linear-gradient(0deg, rgba(160,0,255,0.08) 0px, rgba(0,255,200,0.06) 4px, transparent 8px); box-shadow: inset 0 0 90px rgba(170,0,255,0.45); }
+    #psst-text { position: fixed; top: 38%; left: 50%; transform: translate(-50%,-50%); font-family: 'Courier New', monospace; font-size: 22px; font-style: italic; color: rgba(220,225,255,0.85); text-shadow: 0 0 10px #000; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+    #hide-warn { position: fixed; bottom: 18%; left: 50%; transform: translateX(-50%); font-size: 28px; font-weight: bold; color: #ff2e2e; letter-spacing: 4px; text-shadow: 0 0 15px #f00; pointer-events: none; display: none; animation: shake 0.12s infinite; }
+    #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); font-family: 'Courier New', monospace; font-size: 14px; color: #ffeaa7; background: rgba(10,8,6,0.9); border: 1px solid #b58c43; padding: 7px 16px; border-radius: 4px; pointer-events: none; opacity: 0; transition: opacity 0.25s; z-index: 28; }
+
+    /* A-90 Screen Overlay */
+    #a90-overlay { position: fixed; inset: 0; z-index: 34; pointer-events: none; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
+    #a90-canvas { width: 420px; height: 420px; max-width: 85vw; max-height: 85vw; }
+
+    /* Rift Modal */
+    #rift-modal { position: fixed; inset: 0; z-index: 44; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,0.86); backdrop-filter: blur(4px); padding: 20px; }
+    #rift-box { width: 520px; max-width: 96vw; max-height: 86vh; overflow-y: auto; background: #0c121e; border: 2px solid #5ce1ff; border-radius: 8px; padding: 20px; font-family: 'Courier New', monospace; box-shadow: 0 0 34px rgba(92,225,255,0.3); }
+    #rift-box.yellow { border-color: #ffe866; background: #171307; box-shadow: 0 0 34px rgba(255,232,102,0.32); }
+    #rift-box h3 { color: #8be6ff; letter-spacing: 2px; font-size: 18px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    #rift-box.yellow h3 { color: #fff08a; }
+    .rift-slot { background: rgba(0,0,0,0.45); border: 1px solid #3c6b82; border-radius: 5px; padding: 12px; margin-bottom: 12px; font-size: 13px; color: #d8f4ff; }
+    .rift-inv { display: flex; flex-direction: column; gap: 7px; }
+    .rift-item-row { display: flex; justify-content: space-between; align-items: center; background: rgba(20,30,45,0.75); border: 1px solid #335269; padding: 8px 10px; border-radius: 4px; font-size: 12px; }
+
+    #badge-popup { position: fixed; bottom: 24px; right: -360px; z-index: 50; width: 320px; background: rgba(18, 13, 9, 0.95); border: 1px solid #ffd466; border-radius: 6px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 0 24px rgba(255, 200, 70, 0.35); transition: right 0.35s ease; font-family: 'Courier New', monospace; pointer-events: none; }
+    #badge-popup.show { right: 24px; }
+    #badge-popup .b-ico { font-size: 28px; }
+    #badge-popup .b-lbl { font-size: 10px; color: #ffd466; letter-spacing: 1.5px; }
+    #badge-popup .b-name { font-size: 14px; font-weight: bold; color: #fff4d6; }
+    #badge-popup .b-desc { font-size: 11px; color: #b8a382; }
+
+    #badges-modal { position: fixed; inset: 0; z-index: 42; display: none; align-items: center; justify-content: center; background: rgba(4, 3, 4, 0.88); backdrop-filter: blur(4px); padding: 20px; }
+    #badges-box { width: 740px; max-width: 96vw; max-height: 84vh; overflow-y: auto; background: #140e0a; border: 1px solid #a87e3c; border-radius: 8px; padding: 20px; font-family: 'Courier New', monospace; }
+    #badges-box h2 { color: #f5d284; letter-spacing: 3px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 20px; }
+    .badges-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+    .badge-card { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 5px; background: #1c140e; border: 1px solid #4a351d; opacity: 0.48; }
+    .badge-card.unlocked { opacity: 1; border-color: #ffd05b; background: #261a10; }
+    .badge-card .ico { font-size: 26px; width: 34px; text-align: center; }
+    .badge-card .ttl { font-size: 13px; font-weight: bold; color: #ffe8b0; }
+    .badge-card .dsc { font-size: 11px; color: #b8a280; margin-top: 2px; }
+
+    #shop-modal { position: fixed; inset: 0; z-index: 43; display: none; align-items: center; justify-content: center; background: rgba(4, 3, 6, 0.88); backdrop-filter: blur(4px); padding: 20px; }
+    #shop-box { width: 580px; max-width: 96vw; max-height: 86vh; overflow-y: auto; background: #140e0a; border: 2px solid #4ad8ff; box-shadow: 0 0 34px rgba(74, 216, 255, 0.25); border-radius: 8px; padding: 20px; font-family: 'Courier New', monospace; }
+    #shop-box h2 { color: #f5d284; letter-spacing: 2px; font-size: 19px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .shop-sub { font-size: 11px; color: #8ecce0; margin-bottom: 14px; }
+    .shop-list { display: flex; flex-direction: column; gap: 10px; }
+    .shop-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #1c140e; border: 1px solid #594326; border-radius: 6px; padding: 12px; }
+    .shop-name { font-size: 14px; font-weight: bold; color: #ffe8b0; }
+    .shop-desc { font-size: 11px; color: #b8a280; margin-top: 3px; }
+    .shop-buy-btn { padding: 8px 14px !important; font-size: 12px !important; letter-spacing: 1px !important; white-space: nowrap; }
+    .shop-buy-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+    .shop-loadout { margin-top: 12px; padding: 8px 10px; background: #0c0907; border: 1px solid #4a351d; border-radius: 4px; font-size: 12px; color: #baffd0; }
+
+    #cinematic-top, #cinematic-bot { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 18; pointer-events: none; transition: height 0.4s ease; }
+    #cinematic-top { top: 0; } #cinematic-bot { bottom: 0; }
+    #cinematic-title { position: fixed; bottom: 9%; left: 50%; transform: translateX(-50%); z-index: 19; pointer-events: none; display: none; font-size: 26px; letter-spacing: 6px; color: #f5d89a; text-shadow: 0 0 18px #000; text-align: center; }
+
+    #padlock-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(16,12,10,0.96); border: 2px solid #b88c42; padding: 20px 24px; border-radius: 8px; z-index: 35; display: none; text-align: center; font-family: 'Courier New', monospace; width: 320px; box-shadow: 0 0 36px rgba(0,0,0,0.9); }
+    #padlock-modal h3 { color: #ffd97d; margin-bottom: 8px; letter-spacing: 2px; }
+    #padlock-note { font-size: 13px; color: #9ce0ff; margin-bottom: 12px; }
+    #padlock-display { font-size: 26px; letter-spacing: 8px; background: #070504; border: 1px solid #6e5226; padding: 8px; margin-bottom: 12px; color: #ffebc2; }
+    .pad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .pad-btn { background: #2b1e12; border: 1px solid #8c6932; color: #fff0cc; padding: 10px; font-size: 16px; cursor: pointer; border-radius: 4px; font-family: 'Courier New', monospace; }
+    .pad-btn:hover { background: #45301c; }
+
+    #glitch-overlay { position: fixed; inset: 0; z-index: 25; pointer-events: none; display: none; align-items: center; justify-content: center; flex-direction: column; background: repeating-linear-gradient(0deg, rgba(140,0,255,0.22) 0px, rgba(0,255,180,0.18) 6px, rgba(0,0,0,0.72) 12px); mix-blend-mode: screen; animation: glitchFlash 0.09s infinite; }
+    #glitch-overlay canvas { width: 320px; height: 320px; max-width: 70vw; max-height: 70vw; filter: drop-shadow(0 0 18px #b84dff); }
+    #glitch-msg { margin-top: 12px; font-family: 'Courier New', monospace; font-size: 16px; font-weight: bold; letter-spacing: 2px; color: #7affea; background: rgba(10,0,20,0.85); border: 1px solid #b84dff; padding: 6px 14px; text-shadow: 2px 0 #ff007f, -2px 0 #00ffea; }
+    @keyframes glitchFlash { 0%{transform:translate(0,0) skewX(0deg)} 25%{transform:translate(-6px,3px) skewX(4deg)} 50%{transform:translate(6px,-3px) skewX(-5deg)} 75%{transform:translate(-4px,-2px) skewX(2deg)} 100%{transform:translate(0,0) skewX(0deg)} }
+    @keyframes shake { 0%{transform:translate(-50%,0)} 25%{transform:translate(-52%,2px)} 50%{transform:translate(-48%,-2px)} 75%{transform:translate(-51%,-1px)} 100%{transform:translate(-50%,0)} }
+
+    #admin-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 520px; max-width: 95vw; max-height: 88vh; overflow-y: auto; background: rgba(10,12,16,0.95); border: 1px solid #00ffd5; box-shadow: 0 0 32px rgba(0,255,213,0.25); border-radius: 6px; padding: 16px; z-index: 45; display: none; font-family: 'Courier New', monospace; color: #dffaf4; }
+    #admin-panel h3 { font-size: 15px; letter-spacing: 2px; color: #00ffd5; border-bottom: 1px solid #1f3b38; padding-bottom: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .adm-sec { font-size: 11px; color: #7db8ae; margin: 10px 0 6px; letter-spacing: 1px; }
+    .adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .adm-btn { background: #132226; border: 1px solid #2b5954; color: #d8fff8; padding: 7px 8px; font-family: 'Courier New', monospace; font-size: 12px; cursor: pointer; border-radius: 3px; text-align: center; }
+    .adm-btn:hover { background: #1c383e; border-color: #00ffd5; }
+    .adm-btn.on { background: #124d36; border-color: #3effa2; color: #a8ffd4; }
+    .adm-btn.warn { background: #36131c; border-color: #7a293c; color: #ffd4dc; }
+    .adm-btn.warn:hover { background: #4d1927; border-color: #ff4d79; }
+    .adm-row { display: flex; gap: 6px; margin-top: 6px; }
+    .adm-input { flex: 1; background: #091012; border: 1px solid #2b5954; color: #fff; padding: 6px 8px; font-family: 'Courier New', monospace; font-size: 12px; border-radius: 3px; }
+    #adm-debug { margin-top: 10px; padding: 8px; background: #06090b; border: 1px solid #1d3033; font-size: 11px; line-height: 1.5; color: #8cd4c8; border-radius: 3px; }
+
+    .overlay-screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at center, #1b120e 0%, #050304 100%); z-index: 20; text-align: center; padding: 24px; }
+    .overlay-screen h1 { font-size: clamp(46px, 8vw, 84px); letter-spacing: 14px; color: #f3d799; text-shadow: 0 0 25px rgba(243,215,153,0.35); margin-bottom: 10px; }
+    .subtitle { font-family: 'Courier New', monospace; color: #9c8663; letter-spacing: 3px; font-size: 13px; margin-bottom: 24px; }
+    .controls-box { background: rgba(20,14,10,0.75); border: 1px solid #4f3b22; padding: 16px 24px; border-radius: 6px; margin-bottom: 22px; max-width: 640px; text-align: left; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.7; color: #d6c2a1; }
+    .controls-box b { color: #ffd97d; }
+    .btn-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+    .btn { background: linear-gradient(180deg, #6e4f28, #422e14); border: 1px solid #c99e57; color: #fff1d0; padding: 13px 34px; font-size: 17px; letter-spacing: 3px; font-family: 'Georgia', serif; cursor: pointer; border-radius: 4px; transition: transform 0.12s, box-shadow 0.15s; }
+    .btn:hover { transform: scale(1.04); box-shadow: 0 0 20px rgba(212,165,83,0.45); }
+    .btn.sec { background: #1d1510; border-color: #826438; font-size: 14px; padding: 13px 22px; }
+
+    #death-screen { background: radial-gradient(circle at center, #081c2e 0%, #02050a 100%); display: none; }
+    #death-screen.rooms-death { background: radial-gradient(circle at center, #222224 0%, #050506 100%); }
+    #death-screen h2 { font-size: 40px; color: #8ad8ff; letter-spacing: 6px; text-shadow: 0 0 24px #3ab5ff; margin-bottom: 16px; }
+    #death-screen.rooms-death h2 { color: #ffe875; text-shadow: 0 0 20px rgba(255,232,117,0.4); }
+    #guiding-tip { max-width: 540px; font-size: 18px; line-height: 1.6; color: #c9ecff; margin-bottom: 28px; text-shadow: 0 0 12px rgba(90,195,255,0.45); }
+    #win-screen { background: radial-gradient(circle at center, #261f12 0%, #080603 100%); display: none; }
+    #pause-screen { background: rgba(5,4,4,0.78); backdrop-filter: blur(4px); display: none; }
+    #jumpscare { position: fixed; inset: 0; z-index: 30; display: none; background: #000; align-items: center; justify-content: center; }
+    #jumpscare canvas { width: 100%; height: 100%; object-fit: contain; animation: shake 0.08s infinite; }
+  </style>
+</head>
+<body>
+
+  <div id="start-screen" class="overlay-screen">
+    <h1>MOTEL +</h1>
+    <div class="subtitle" id="menu-subtitle">UPDATE 3 // THE ROOMS &amp; RIFTS &nbsp;|&nbsp; <span id="menu-shards" style="color:#7affea;">SHARDS: 0</span></div>
+    <div class="controls-box">
+      <div><b>WASD</b> — Move &nbsp;|&nbsp; <b>SHIFT</b> — Sprint &nbsp;|&nbsp; <b>C</b> — Crouch (Silent)</div>
+      <div><b>MOUSE</b> — Look Around &nbsp;|&nbsp; <b>E / CLICK</b> — Interact / Shake Shakelight</div>
+      <div><b>F</b> — Flashlight / Shakelight &nbsp;|&nbsp; <b>R</b> — Shake Shakelight &nbsp;|&nbsp; <b>L/3</b> — Lighter</div>
+      <div><b>V/2</b> — Vitamins &nbsp;|&nbsp; <b>G/4</b> — Hold Crucifix &nbsp;|&nbsp; <b>5</b> — Barrel &nbsp;|&nbsp; <b>6</b> — Bottle</div>
+      <div><b>B</b> — Lobby Shop &nbsp;|&nbsp; <b>M</b> — Music &nbsp;|&nbsp; <b>~</b> — Admin Panel</div>
+      <hr style="border:0; border-top:1px solid #3a2b18; margin:10px 0;">
+      <div style="color:#bba480; font-size:12px;">
+        • Find <b>2 Lockpicks + Skeleton Key</b> to unlock the secret entrance in <b>Room 0060</b>!<br>
+        • Survive <b>A-60</b>, <b>A-90</b>, and <b>A-120</b> through <b>A-1000</b> for the <b>Barrel of Starlight</b>.<br>
+        • Store items across runs inside <b>Guiding Light's Blue Rift</b> &amp; <b>Yellow Starlight Rift</b>!
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="start-btn">ENTER LOBBY</button>
+      <button class="btn sec" id="open-badges-btn">BADGES (0/26)</button>
+    </div>
+  </div>
+
+  <div id="badges-modal">
+    <div id="badges-box">
+      <h2><span id="badges-header">BADGES (0/26)</span><button class="btn sec" id="close-badges-btn" style="padding:6px 14px;font-size:12px;">CLOSE</button></h2>
+      <div class="badges-grid" id="badges-grid"></div>
+    </div>
+  </div>
+
+  <div id="shop-modal">
+    <div id="shop-box">
+      <h2><span>PRE-RUN SHARDS SHOP</span><span id="shop-shards-lbl" style="color:#7affea;font-size:15px;">SHARDS: 0</span></h2>
+      <div class="shop-sub">5 GOLD = 1 SHARD (EARNED ON DEATH OR ESCAPE)</div>
+      <div class="shop-list">
+        <div class="shop-card"><div><div class="shop-name">🔦 FLASHLIGHT</div><div class="shop-desc">Start with a full Flashlight (100%). Halves Screech spawns!</div></div><button class="btn sec shop-buy-btn" id="buy-flash-btn">50 SHARDS</button></div>
+        <div class="shop-card"><div><div class="shop-name">🔥 LIGHTER</div><div class="shop-desc">360° warm orange light around you &amp; reduces Screech chance by 25%.</div></div><button class="btn sec shop-buy-btn" id="buy-lighter-btn">35 SHARDS</button></div>
+        <div class="shop-card"><div><div class="shop-name">💊 VITAMINS</div><div class="shop-desc">Start with +1 Vitamins (+Speed &amp; +25 HP burst). Stackable!</div></div><button class="btn sec shop-buy-btn" id="buy-vit-btn">25 SHARDS</button></div>
+        <div class="shop-card"><div><div class="shop-name">🗝️ LOCKPICKS (x2)</div><div class="shop-desc">Unlock locked doors/chests, or combine with Skeleton Key at Room 0060!</div></div><button class="btn sec shop-buy-btn" id="buy-lockpick-btn">40 SHARDS</button></div>
+        <div class="shop-card"><div><div class="shop-name">💀 SKELETON KEY (RARE)</div><div class="shop-desc">Master key for Doors, Chests, Padlocks &amp; The Rooms Gate!</div></div><button class="btn sec shop-buy-btn" id="buy-skel-btn">1000 SHARDS</button></div>
+        <div class="shop-card"><div><div class="shop-name">✝️ CRUCIFIX (RARE)</div><div class="shop-desc">Hold out to banish any Motel entity (except Seek &amp; Figure).</div></div><button class="btn sec shop-buy-btn" id="buy-crux-btn">1000 SHARDS</button></div>
+      </div>
+      <div class="shop-loadout" id="shop-loadout">NEXT RUN LOADOUT: Empty-handed</div>
+      <div style="text-align:right;margin-top:14px;"><button class="btn sec" id="close-shop-btn" style="padding:8px 18px;font-size:13px;">CLOSE [ESC]</button></div>
+    </div>
+  </div>
+
+  <div id="rift-modal">
+    <div id="rift-box">
+      <h3><span id="rift-title">GUIDING LIGHT'S BLUE RIFT</span><button class="btn sec" id="close-rift-btn" style="padding:4px 12px;font-size:12px;">CLOSE [ESC]</button></h3>
+      <div class="rift-slot" id="rift-stored-info">Stored Item: Empty</div>
+      <div id="rift-star-action" style="margin-bottom:12px;display:none;">
+        <button class="btn" id="rift-spawn-yellow-btn" style="width:100%;padding:9px;font-size:13px;border-color:#ffe866;background:#4a3a0e;color:#fff7b8;">✨ USE BOTTLE OF STARLIGHT → CREATE YELLOW STARLIGHT RIFT</button>
+      </div>
+      <div style="font-size:11px;color:#8ecce0;margin-bottom:6px;letter-spacing:1px;">STORE / SWAP ITEM FROM INVENTORY:</div>
+      <div class="rift-inv" id="rift-inv-list"></div>
+    </div>
+  </div>
+
+  <div id="badge-popup"><div class="b-ico" id="bp-ico">🏆</div><div><div class="b-lbl">BADGE UNLOCKED</div><div class="b-name" id="bp-name">Badge</div><div class="b-desc" id="bp-desc">Description</div></div></div>
+
+  <div id="pause-screen" class="overlay-screen">
+    <h1 style="font-size:48px;">PAUSED</h1><div class="subtitle">CLICK BELOW TO RESUME</div>
+    <div class="btn-row"><button class="btn" id="resume-btn">RESUME</button><button class="btn sec" id="pause-lobby-btn">RETURN TO LOBBY</button></div>
+  </div>
+
+  <div id="death-screen" class="overlay-screen">
+    <h2 id="death-title">YOU DIED</h2><div id="guiding-tip">...</div><div id="death-stats" class="subtitle" style="color:#78a8c7;"></div>
+    <div class="btn-row"><button class="btn" id="retry-btn" style="border-color:#68c3ff; background:#0e2e47;">ELEVATOR RETRY</button><button class="btn sec" id="death-lobby-btn">RETURN TO LOBBY</button></div>
+  </div>
+
+  <div id="win-screen" class="overlay-screen">
+    <h1>ESCAPED</h1><div class="subtitle">YOU SURVIVED THE MOTEL (DOOR 0100)</div><div id="win-stats" class="controls-box" style="text-align:center;"></div>
+    <div class="btn-row"><button class="btn" id="play-again-btn">RETURN TO LOBBY</button></div>
+  </div>
+
+  <div id="jumpscare"><canvas id="jumpscare-canvas" width="512" height="512"></canvas></div>
+  <div id="a90-overlay"><canvas id="a90-canvas" width="420" height="420"></canvas></div>
+  <div id="glitch-overlay"><canvas id="glitch-canvas" width="320" height="320"></canvas><div id="glitch-msg">GLITCH // REPOSITIONING</div></div>
+  <div id="cinematic-top"></div><div id="cinematic-bot"></div><div id="cinematic-title"></div>
+
+  <div id="padlock-modal">
+    <h3>DOOR 0051 LOCK</h3><div id="padlock-note">CODE: ? ? ? ? ?</div><div id="padlock-display">_____</div>
+    <div class="pad-grid">
+      <button class="pad-btn" data-d="1">1</button><button class="pad-btn" data-d="2">2</button><button class="pad-btn" data-d="3">3</button>
+      <button class="pad-btn" data-d="4">4</button><button class="pad-btn" data-d="5">5</button><button class="pad-btn" data-d="6">6</button>
+      <button class="pad-btn" data-d="7">7</button><button class="pad-btn" data-d="8">8</button><button class="pad-btn" data-d="9">9</button>
+      <button class="pad-btn" id="pad-clear">CLR</button><button class="pad-btn" data-d="0">0</button><button class="pad-btn" id="pad-close">ESC</button>
+    </div>
+  </div>
+
+  <div id="admin-panel">
+    <h3><span>ADMIN PANEL // UPDATE 3: THE ROOMS</span><button class="adm-btn" id="adm-close" style="padding:3px 9px;">CLOSE</button></h3>
+    <div class="adm-sec">MOTEL &amp; THE ROOMS ENTITIES</div>
+    <div class="adm-grid">
+      <button class="adm-btn warn" id="adm-rush">Spawn Rush</button><button class="adm-btn warn" id="adm-ambush">Spawn Ambush</button>
+      <button class="adm-btn warn" id="adm-screech">Spawn Screech</button><button class="adm-btn warn" id="adm-eyes">Spawn Eyes</button>
+      <button class="adm-btn warn" id="adm-dupe">Spawn Dupe Trap</button><button class="adm-btn warn" id="adm-a60">Spawn A-60</button>
+      <button class="adm-btn warn" id="adm-a90">Spawn A-90</button><button class="adm-btn warn" id="adm-a120">Spawn A-120</button>
+      <button class="adm-btn" id="adm-glitch">Trigger Glitch</button><button class="adm-btn" id="adm-frag">Spawn Glitch Fragment</button>
+    </div>
+    <div class="adm-sec">PLAYER &amp; ITEMS</div>
+    <div class="adm-grid">
+      <button class="adm-btn" id="adm-god">God Mode: OFF</button><button class="adm-btn" id="adm-speed">Speed x2: OFF</button>
+      <button class="adm-btn" id="adm-heal">Heal Full HP</button><button class="adm-btn" id="adm-bat">Give / Full Flashlight</button>
+      <button class="adm-btn" id="adm-lighter">Give / Full Lighter</button><button class="adm-btn" id="adm-shake">Give Shakelight</button>
+      <button class="adm-btn" id="adm-crux">+1 Crucifix</button><button class="adm-btn" id="adm-skel">Give Skeleton Key</button>
+      <button class="adm-btn" id="adm-lockpicks">+2 Lockpicks</button><button class="adm-btn" id="adm-vit">+3 Vitamins</button>
+      <button class="adm-btn" id="adm-barrel">Give Barrel (4/4)</button><button class="adm-btn" id="adm-bottle">+1 Bottle Starlight</button>
+      <button class="adm-btn" id="adm-key">Give Key / +100 Gold</button><button class="adm-btn" id="adm-shards">+100 Shards</button>
+    </div>
+    <div class="adm-sec">WARPS: MOTEL &amp; THE ROOMS</div>
+    <div class="adm-grid">
+      <button class="adm-btn" id="adm-rooms" style="border-color:#7affea;color:#b8fff3;">Jump to The Rooms (A-0000)</button>
+      <button class="adm-btn" id="adm-r60">Jump to Room 0060 (Gate)</button>
+      <button class="adm-btn" id="adm-a200">Jump to A-0200 (Exit)</button>
+      <button class="adm-btn" id="adm-a1000">Jump to A-1000 (Finale)</button>
+      <button class="adm-btn" id="adm-seek">Seek 1 (0032)</button><button class="adm-btn" id="adm-lib">Library (0050)</button>
+      <button class="adm-btn" id="adm-seek2">Seek 2 (0070)</button><button class="adm-btn" id="adm-elec">Electrical (0100)</button>
+      <button class="adm-btn" id="adm-open-door">Open Current Door</button><button class="adm-btn" id="adm-lobby">Go to Lobby</button>
+      <button class="adm-btn" id="adm-all-badges">Unlock All Badges</button><button class="adm-btn warn" id="adm-rst-badges">Reset Badges</button>
+    </div>
+    <div class="adm-row"><input type="number" class="adm-input" id="adm-door-input" min="0" max="1000" value="60" placeholder="Door 0-100 (or A-0..1000)"><button class="adm-btn" id="adm-tp-door">Jump to Door</button></div>
+    <div id="adm-debug">Debug info...</div>
+  </div>
+
+  <div id="hud">
+    <div id="starlight-markers"></div>
+    <div id="lobby-banner">MOTEL + LOBBY — BOARD ELEVATOR &nbsp;|&nbsp; [B] SHARDS SHOP &nbsp;|&nbsp; [M] MUSIC</div>
+    <div id="top-left">
+      <div class="bar-wrap"><div class="bar-fill" id="hp-fill"></div><div class="bar-label" id="hp-label">HP 100/100</div></div>
+      <div class="bar-wrap" id="shield-bar-wrap" style="display:none;border-color:#d9b532;"><div class="bar-fill" id="shield-fill"></div><div class="bar-label" id="shield-label">STAR SHIELD 0</div></div>
+      <div class="bar-wrap"><div class="bar-fill" id="bat-fill"></div><div class="bar-label" id="bat-label">NO FLASHLIGHT</div></div>
+      <div class="bar-wrap" id="fuel-bar-wrap" style="display:none;"><div class="bar-fill" id="fuel-fill"></div><div class="bar-label" id="fuel-label">LIGHTER 100%</div></div>
+      <div class="bar-wrap" id="shake-bar-wrap" style="display:none;border-color:#449966;"><div class="bar-fill" id="shake-fill"></div><div class="bar-label" id="shake-label">SHAKELIGHT 100%</div></div>
+      <div id="stats-row"><span id="gold-label">GOLD: 0 | SHARDS: 0 | LOCKPICKS: 0</span><span id="light-status" style="color:#666;">[F] NO LIGHT</span></div>
+      <div id="key-badge" class="badge">🗝️ ROOM KEY</div>
+      <div id="skel-badge" class="badge">💀 SKELETON KEY</div>
+      <div id="crux-badge" class="badge">✝️ HOLDING CRUCIFIX</div>
+      <div id="crouch-badge" class="badge">CROUCHING (SILENT)</div>
+      <div id="vit-badge" class="badge">VITAMINS ACTIVE</div>
+      <div id="star-badge" class="badge">STARLIGHT BUFF</div>
+      <div id="godbuff-badge" class="badge">GOD BUFF: 5:00</div>
+      <div id="speedbuff-badge" class="badge">PERM SPEED BOOST</div>
+      <div id="glitched-badge" class="badge">GLITCHED — SURVIVE!</div>
+    </div>
+    <div id="door-counter"><div class="sub" id="door-sub-lbl">CURRENT DOOR</div><div class="num" id="door-num-hud">LOBBY</div><div id="objective-box"></div></div>
+    <div id="hotbar">
+      <div class="slot" id="slot-flash"><b>[F]</b> <i>No Light</i></div>
+      <div class="slot" id="slot-vit"><b>[V/2]</b> Vitamins: <span id="vit-count">0</span></div>
+      <div class="slot" id="slot-lighter"><b>[L/3]</b> <i>No Lighter</i></div>
+      <div class="slot" id="slot-crux"><b>[G/4]</b> Crucifix: <span id="crux-count">0</span></div>
+      <div class="slot" id="slot-barrel" style="display:none;"><b>[5]</b> Barrel: <span id="barrel-count">0/4</span></div>
+      <div class="slot" id="slot-bottle" style="display:none;"><b>[6]</b> Bottle: <span id="bottle-count">0</span></div>
+    </div>
+    <div id="crosshair"></div><div id="prompt">[E / CLICK] Interact</div>
+    <div id="hide-overlay"></div><div id="hide-status">HIDING — SAFE</div>
+    <div id="damage-vignette"></div><div id="slash-overlay"></div><div id="vit-vignette"></div><div id="star-vignette"></div><div id="crux-vignette"></div><div id="glitched-fx"></div>
+    <div id="psst-text">Psst...!</div><div id="hide-warn">GET OUT!</div><div id="toast"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>if (typeof THREE === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+  <script>
+  (() => {
+    if (typeof THREE === 'undefined') {
+      document.body.innerHTML = '<div style="color:#fff;padding:40px;font-family:sans-serif;z-index:99;position:relative;">Failed to load Three.js from CDN. Check internet connection and reload.</div>';
+      return;
+    }
+
+    // ==================== EXTENSIBLE LOCK SYSTEM (3RD LOCK TYPE ADDED FOR ROOM 0060) ====================
+    const LOCK_TYPES = {
+      STANDARD_DOOR: { id: 'standard_door', label: 'Door Lock', acceptsRoomKey: true, acceptsSkeletonKey: true, acceptsLockpick: true, consumesRoomKey: true, consumesSkeletonKey: false, consumesLockpick: 1, missingMsg: 'Locked! Find a Room Key, Lockpick, or Skeleton Key.' },
+      LOCKED_CHEST: { id: 'locked_chest', label: 'Chest Lock', acceptsRoomKey: true, acceptsSkeletonKey: true, acceptsLockpick: true, consumesRoomKey: true, consumesSkeletonKey: false, consumesLockpick: 1, missingMsg: 'Locked Chest! Requires a Room Key, Lockpick, or Skeleton Key.' },
+      LIBRARY_PADLOCK: { id: 'library_padlock', label: 'Library Padlock', acceptsRoomKey: false, acceptsSkeletonKey: true, acceptsLockpick: false, consumesRoomKey: false, consumesSkeletonKey: false, consumesLockpick: 0, missingMsg: 'Enter the 5-digit code (or use a Skeleton Key).' },
+      ROOMS_GATE: { id: 'rooms_gate', label: 'The Rooms Entrance Gate', acceptsRoomKey: false, acceptsSkeletonKey: true, requiresSkeletonKey: true, requiresLockpicks: 2, consumesSkeletonKey: false, consumesLockpick: 2, missingMsg: 'Requires 2 Lockpicks AND the Skeleton Key!' }
+    };
+
+    function tryUnlockTarget(lockTypeKey) {
+      const cfg = LOCK_TYPES[lockTypeKey];
+      if (!cfg) return { ok: false, used: null, msg: 'Unknown lock.' };
+      if (cfg.id === 'rooms_gate') {
+        if (player.hasSkeletonKey && player.lockpicks >= cfg.requiresLockpicks) {
+          player.lockpicks -= cfg.consumesLockpick;
+          if (cfg.consumesSkeletonKey) player.hasSkeletonKey = false;
+          return { ok: true, used: '2 Lockpicks + Skeleton Key' };
+        }
+        return { ok: false, used: null, msg: `${cfg.missingMsg} (Have ${player.lockpicks}/2 Lockpicks, Skeleton Key: ${player.hasSkeletonKey ? 'YES' : 'NO'})` };
+      }
+      if (cfg.acceptsSkeletonKey && player.hasSkeletonKey) { if (cfg.consumesSkeletonKey) player.hasSkeletonKey = false; return { ok: true, used: 'Skeleton Key' }; }
+      if (cfg.acceptsRoomKey && player.hasKey) { if (cfg.consumesRoomKey) player.hasKey = false; return { ok: true, used: 'Room Key' }; }
+      if (cfg.acceptsLockpick && player.lockpicks >= (cfg.consumesLockpick || 1)) { player.lockpicks -= (cfg.consumesLockpick || 1); return { ok: true, used: 'Lockpick' }; }
+      return { ok: false, used: null, msg: cfg.missingMsg };
+    }
+
+    // ==================== BADGES SYSTEM ====================
+    const BADGE_DEFS = [
+      { id: 'welcome', ico: '🚪', name: 'Welcome', desc: 'Ride the elevator and open Door 0001.' },
+      { id: 'first_death', ico: '💀', name: 'One Of Many', desc: 'Die to any entity in the Motel.' },
+      { id: 'survive_rush', ico: '💨', name: 'Out Of My Way', desc: 'Survive Rush by hiding in a closet.' },
+      { id: 'survive_ambush', ico: '🟢', name: 'Rebound', desc: 'Survive Ambush and its rebounds.' },
+      { id: 'survive_screech', ico: '👀', name: 'I See You', desc: 'Scare Screech away in a dark room.' },
+      { id: 'pass_eyes', ico: '🟣', name: 'Look Away', desc: 'Walk past Eyes safely to the next door.' },
+      { id: 'survive_seek', ico: '🏃', name: 'You Can Run', desc: 'Escape Seek\'s chase.' },
+      { id: 'beat_library', ico: '📚', name: 'Shhh!', desc: 'Solve the padlock and escape The Library.' },
+      { id: 'glitched', ico: '⚡', name: 'Trial And Error', desc: 'Get caught and rescued by Glitch.' },
+      { id: 'fragment', ico: '🔮', name: 'Corrupted', desc: 'Activate a Glitch Fragment.' },
+      { id: 'survive_glitched', ico: '✨', name: 'Error Eliminated', desc: 'Survive a Glitched Entity and earn a buff.' },
+      { id: 'electrical_power', ico: '🔌', name: 'Power On', desc: 'Flip all 5 breakers in The Electrical Room.' },
+      { id: 'escape_hotel', ico: '🏆', name: 'Rock Bottom', desc: 'Escape the Motel through Door 0100.' },
+      { id: 'use_vitamins', ico: '💊', name: 'Speedy', desc: 'Use Vitamins for a boost.' },
+      { id: 'banish_rush', ico: '✝️', name: 'Stay Out', desc: 'Banish Rush with a Crucifix.' },
+      { id: 'banish_ambush', ico: '💠', name: 'Unwelcome', desc: 'Banish Ambush with a Crucifix.' },
+      { id: 'banish_screech', ico: '🤫', name: 'Quiet Down', desc: 'Banish Screech with a Crucifix.' },
+      { id: 'banish_eyes', ico: '👁️', name: 'Blindspot', desc: 'Banish Eyes with a Crucifix.' },
+      { id: 'banish_dupe', ico: '😈', name: 'Wrong Number', desc: 'Banish Dupe with a Crucifix.' },
+      { id: 'enter_rooms', ico: '🏢', name: 'Detour', desc: 'Unlock the secret gate in Room 0060 and enter The Rooms.' },
+      { id: 'back_on_track', ico: '🚪', name: 'Back On Track', desc: 'Escape The Rooms early through an EXIT door.' },
+      { id: 'a_1000', ico: '🌟', name: 'A-1000', desc: 'Reach Door A-1000 and claim the Barrel of Starlight.' },
+      { id: 'survive_a60', ico: '📺', name: 'Static', desc: 'Hide in a blue locker and survive A-60.' },
+      { id: 'survive_a90', ico: '🛑', name: 'Red Light', desc: 'Freeze completely and survive A-90.' },
+      { id: 'survive_a120', ico: '🥁', name: 'Drums', desc: 'Hide until the metallic drumming stops to survive A-120.' },
+      { id: 'starlight_rift', ico: '💛', name: 'Curious', desc: 'Use a Bottle of Starlight on a Blue Rift to create a Starlight Rift.' }
+    ];
+
+    let unlockedBadges = new Set();
+    try { const saved = JSON.parse(localStorage.getItem('doors_html_badges') || '[]'); if (Array.isArray(saved)) saved.forEach(id => unlockedBadges.add(id)); } catch (_) {}
+    function saveBadges() { try { localStorage.setItem('doors_html_badges', JSON.stringify(Array.from(unlockedBadges))); } catch (_) {} }
+
+    const badgeQueue = []; let badgeShowing = false;
+    function showNextBadgePopup() {
+      if (badgeShowing || badgeQueue.length === 0) return;
+      badgeShowing = true; const b = badgeQueue.shift();
+      document.getElementById('bp-ico').textContent = b.ico; document.getElementById('bp-name').textContent = b.name; document.getElementById('bp-desc').textContent = b.desc;
+      const pop = document.getElementById('badge-popup'); pop.classList.add('show');
+      setTimeout(() => { pop.classList.remove('show'); setTimeout(() => { badgeShowing = false; showNextBadgePopup(); }, 400); }, 2800);
+    }
+    function awardBadge(id) {
+      if (unlockedBadges.has(id)) return;
+      const def = BADGE_DEFS.find(b => b.id === id); if (!def) return;
+      unlockedBadges.add(id); saveBadges(); renderBadgesUI(); badgeQueue.push(def); showNextBadgePopup();
+    }
+    function renderBadgesUI() {
+      const countTxt = `BADGES (${unlockedBadges.size}/${BADGE_DEFS.length})`;
+      document.getElementById('open-badges-btn').textContent = countTxt; document.getElementById('badges-header').textContent = countTxt;
+      const grid = document.getElementById('badges-grid'); grid.innerHTML = '';
+      BADGE_DEFS.forEach(b => {
+        const un = unlockedBadges.has(b.id), card = document.createElement('div');
+        card.className = 'badge-card' + (un ? ' unlocked' : '');
+        card.innerHTML = `<div class="ico">${un ? b.ico : '🔒'}</div><div><div class="ttl">${b.name}</div><div class="dsc">${b.desc}</div></div>`;
+        grid.appendChild(card);
+      });
+    }
+    renderBadgesUI();
+    document.getElementById('open-badges-btn').onclick = () => { renderBadgesUI(); document.getElementById('badges-modal').style.display = 'flex'; };
+    document.getElementById('close-badges-btn').onclick = () => { document.getElementById('badges-modal').style.display = 'none'; };
+
+    // ==================== PROCEDURAL WEB AUDIO & MUSIC ====================
+    class SoundEngine {
+      constructor() { this.ctx = null; this.noiseBuf = null; this.musicGain = null; this.musicTimer = null; this.musicMode = null; this.step = 0; this.musicMuted = false; }
+      init() {
+        if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+        const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC();
+        const sr = this.ctx.sampleRate; this.noiseBuf = this.ctx.createBuffer(1, sr * 2, sr);
+        const data = this.noiseBuf.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        const osc = this.ctx.createOscillator(), gain = this.ctx.createGain(); osc.type = 'sine'; osc.frequency.value = 50; gain.gain.value = 0.022;
+        osc.connect(gain); gain.connect(this.ctx.destination); osc.start(); this.droneGain = gain;
+        this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.35; this.musicGain.connect(this.ctx.destination);
+      }
+      playTone(freq, dur, vol, type = 'sine', delay = 0) {
+        if (!this.ctx || !this.musicGain || this.musicMuted) return;
+        const t = this.ctx.currentTime + delay, osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, t); g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.025); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        osc.connect(g); g.connect(this.musicGain); osc.start(t); osc.stop(t + dur + 0.03);
+      }
+      playShaker(vol = 0.018) {
+        if (!this.ctx || !this.musicGain || this.musicMuted) return;
+        const t = this.ctx.currentTime, src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5500;
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+        src.connect(f); f.connect(g); g.connect(this.musicGain); src.start(t); src.stop(t + 0.06);
+      }
+      setMusicGain(val) { if (!this.ctx || !this.musicGain) return; const t = this.ctx.currentTime; this.musicGain.gain.cancelScheduledValues(t); this.musicGain.gain.setValueAtTime(val, t); }
+      startLobbyMusic() {
+        this.init(); if (this.musicMode === 'lobby') return; this.stopMusic(true); this.musicMode = 'lobby'; this.step = 0;
+        if (this.droneGain) this.droneGain.gain.setValueAtTime(0.005, this.ctx.currentTime);
+        this.setMusicGain(this.musicMuted ? 0 : 0.42);
+        const chords = [[174.61,220,261.63,329.63],[164.81,196,246.94,293.66],[146.83,174.61,220,261.63],[130.81,164.81,196,246.94]];
+        const bass = [87.31,82.41,73.42,65.41], mel = [523.25,0,440,392,329.63,0,349.23,392,440,0,392,329.63,293.66,329.63,261.63,0];
+        this.musicTimer = setInterval(() => {
+          if (this.musicMode !== 'lobby') return;
+          const bar = Math.floor(this.step / 4) % 4, beat = this.step % 4;
+          if (beat === 0) { chords[bar].forEach((f, i) => this.playTone(f, 1.35, 0.055, 'sine', i * 0.03)); this.playTone(bass[bar], 0.9, 0.08, 'triangle'); }
+          else if (beat === 2) { chords[bar].slice(1).forEach(f => this.playTone(f, 0.55, 0.03, 'sine')); this.playTone(bass[bar] * 1.5, 0.45, 0.05, 'triangle'); }
+          const m = mel[this.step % mel.length]; if (m > 0) this.playTone(m, 0.42, 0.045, 'triangle');
+          if (beat % 2 === 1) this.playShaker(0.015); this.step++;
+        }, 380);
+      }
+      startElevatorMusic() {
+        this.init(); this.stopMusic(true); this.musicMode = 'elevator'; this.step = 0;
+        if (this.droneGain) this.droneGain.gain.setValueAtTime(0.005, this.ctx.currentTime);
+        this.setMusicGain(this.musicMuted ? 0 : 0.46);
+        const chords = [[261.63,329.63,392,493.88],[220,261.63,329.63,392],[293.66,349.23,440,523.25],[196,246.94,293.66,349.23]];
+        const bass = [130.81,110,146.83,98], lead = [659.25,587.33,523.25,659.25,523.25,440,493.88,523.25,587.33,659.25,698.46,659.25,587.33,493.88,440,392];
+        this.musicTimer = setInterval(() => {
+          if (this.musicMode !== 'elevator') return;
+          const bar = Math.floor(this.step / 4) % 4, beat = this.step % 4;
+          if (beat === 0 || beat === 3) chords[bar].forEach(f => this.playTone(f, 0.35, 0.045, 'sine'));
+          if (beat === 0 || beat === 2) this.playTone(bass[bar] * (beat === 2 ? 1.5 : 1), 0.32, 0.075, 'triangle');
+          this.playTone(lead[this.step % lead.length], 0.28, 0.055, 'triangle');
+          this.playShaker(beat % 2 === 0 ? 0.022 : 0.012); this.step++;
+        }, 235);
+      }
+      stopMusic(immediate = false) {
+        this.musicMode = null; if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+        if (this.droneGain && this.ctx) this.droneGain.gain.setValueAtTime(0.022, this.ctx.currentTime);
+        if (!immediate && this.ctx && this.musicGain) {
+          const t = this.ctx.currentTime; this.musicGain.gain.cancelScheduledValues(t);
+          this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, t); this.musicGain.gain.linearRampToValueAtTime(0.0001, t + 0.6);
+        }
+      }
+      toggleMuteMusic() { this.musicMuted = !this.musicMuted; this.setMusicGain(this.musicMuted ? 0 : 0.44); return this.musicMuted; }
+      playElevatorDing() { if (!this.ctx) return; const t = this.ctx.currentTime; [1046.5,1318.5].forEach((f,i)=>{ const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(f,t+i*0.14); g.gain.setValueAtTime(0.16,t+i*0.14); g.gain.exponentialRampToValueAtTime(0.001,t+i*0.14+0.9); o.connect(g); g.connect(this.ctx.destination); o.start(t+i*0.14); o.stop(t+i*0.14+0.95); }); }
+      playBell() { if (!this.ctx) return; const t = this.ctx.currentTime; [1567.98,2349.32].forEach((f,i)=>{ const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(f,t); g.gain.setValueAtTime(i===0?0.18:0.08,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.75); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.8); }); }
+      playFootstep(sprint) { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = sprint ? 440 : 280; const g = this.ctx.createGain(); g.gain.setValueAtTime(sprint ? 0.1 : 0.055, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t + 0.1); }
+      playDoorOpen() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(); o.type='sawtooth'; o.frequency.setValueAtTime(140,t); o.frequency.exponentialRampToValueAtTime(75,t+0.25); f.type='lowpass'; f.frequency.value=400; g.gain.setValueAtTime(0.14,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3); o.connect(f); f.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.32); }
+      playLocked() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='square'; o.frequency.setValueAtTime(190,t); o.frequency.setValueAtTime(150,t+0.06); g.gain.setValueAtTime(0.09,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.16); }
+      playClick() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(900,t); o.frequency.exponentialRampToValueAtTime(300,t+0.04); g.gain.setValueAtTime(0.08,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.045); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.05); }
+      playLighterSpark() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3200; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t + 0.13); }
+      playShakeRattle() {
+        if (!this.ctx) return; const t = this.ctx.currentTime;
+        [0, 0.055].forEach(d => {
+          const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+          const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600;
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.14, t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.045);
+          s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t + d); s.stop(t + d + 0.05);
+        });
+      }
+      playStarlightDrink() {
+        if (!this.ctx) return; const t = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(f, t + i * 0.07);
+          g.gain.setValueAtTime(0.14, t + i * 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.6);
+          o.connect(g); g.connect(this.ctx.destination); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.65);
+        });
+      }
+      playPickup() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(660,t); o.frequency.setValueAtTime(990,t+0.07); g.gain.setValueAtTime(0.11,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.2); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.22); }
+      playFlicker() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sawtooth'; o.frequency.value=60; g.gain.setValueAtTime(0.05,t); g.gain.setValueAtTime(0.01,t+0.08); g.gain.setValueAtTime(0.07,t+0.14); g.gain.exponentialRampToValueAtTime(0.001,t+0.35); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.36); }
+      playCrash() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(1400,t); f.frequency.exponentialRampToValueAtTime(160,t+0.55); const g = this.ctx.createGain(); g.gain.setValueAtTime(0.3,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.6); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t+0.62); }
+      playCrucifixCharge() { if (!this.ctx) return; const t = this.ctx.currentTime; [330,495,660,990].forEach((freq,i)=>{ const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(freq,t); o.frequency.exponentialRampToValueAtTime(freq*1.4,t+1.05); g.gain.setValueAtTime(0.005,t); g.gain.linearRampToValueAtTime(0.08-i*0.012,t+0.6); g.gain.exponentialRampToValueAtTime(0.001,t+1.15); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+1.2); }); }
+      playCrucifixBanish() { if (!this.ctx) return; const t = this.ctx.currentTime; [880,660,440,220].forEach((freq,i)=>{ const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(freq,t+i*0.05); o.frequency.exponentialRampToValueAtTime(70,t+0.65); g.gain.setValueAtTime(0.16,t+i*0.05); g.gain.exponentialRampToValueAtTime(0.001,t+0.72); o.connect(g); g.connect(this.ctx.destination); o.start(t+i*0.05); o.stop(t+0.75); }); }
+      playCrucifixShatter() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=1800; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.32,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.45); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t+0.48); const o = this.ctx.createOscillator(), og = this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(220,t); o.frequency.exponentialRampToValueAtTime(60,t+0.45); og.gain.setValueAtTime(0.22,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.48); o.connect(og); og.connect(this.ctx.destination); o.start(t); o.stop(t+0.5); }
+      playA60Roar(dur = 3.2) {
+        if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.7; f.frequency.setValueAtTime(220, t); f.frequency.exponentialRampToValueAtTime(2600, t + dur * 0.65); f.frequency.exponentialRampToValueAtTime(260, t + dur);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(0.65, t + dur * 0.62); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t + dur + 0.05);
+      }
+      playA90Ping(isStop) {
+        if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = isStop ? 'square' : 'sawtooth'; o.frequency.setValueAtTime(isStop ? 1150 : 540, t);
+        g.gain.setValueAtTime(isStop ? 0.22 : 0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + (isStop ? 0.22 : 0.12));
+        o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + 0.25);
+      }
+      playA120Drum() {
+        if (!this.ctx) return; const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(145, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.18);
+        g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + 0.24);
+      }
+      playRushRoar(dur = 4.0) { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const f = this.ctx.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.6; f.frequency.setValueAtTime(120,t); f.frequency.exponentialRampToValueAtTime(1600,t+dur*0.72); f.frequency.exponentialRampToValueAtTime(180,t+dur); const g = this.ctx.createGain(); g.gain.setValueAtTime(0.005,t); g.gain.exponentialRampToValueAtTime(0.55,t+dur*0.7); g.gain.exponentialRampToValueAtTime(0.001,t+dur); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t+dur+0.05); }
+      playAmbushHowl(dur = 2.0, pitch = 1.0) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(110*pitch,t); o.frequency.exponentialRampToValueAtTime(720*pitch,t+dur*0.5); o.frequency.exponentialRampToValueAtTime(140*pitch,t+dur); g.gain.setValueAtTime(0.01,t); g.gain.linearRampToValueAtTime(0.24,t+dur*0.5); g.gain.exponentialRampToValueAtTime(0.001,t+dur); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+dur+0.05); }
+      playPsst() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=3500; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.18,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.22); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t+0.24); }
+      playScreechAway() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(950,t); o.frequency.exponentialRampToValueAtTime(340,t+0.35); g.gain.setValueAtTime(0.16,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.38); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.4); }
+      playRoar() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(95,t); o.frequency.linearRampToValueAtTime(62,t+0.7); g.gain.setValueAtTime(0.26,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.75); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.8); }
+      playDupeSlash() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(2200,t); f.frequency.exponentialRampToValueAtTime(420,t+0.25); const g = this.ctx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.28); s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t); s.stop(t+0.3); this.playRoar(); }
+      playBeat() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(110,t); o.frequency.exponentialRampToValueAtTime(42,t+0.14); g.gain.setValueAtTime(0.15,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.16); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.18); }
+      playDamage() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(45,t+0.25); g.gain.setValueAtTime(0.32,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.28); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.3); }
+      playJumpscare() { if (!this.ctx) return; const t = this.ctx.currentTime; [220,233,311,466].forEach(freq=>{ const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(freq,t); o.frequency.linearRampToValueAtTime(freq*1.35,t+0.15); g.gain.setValueAtTime(0.18,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.85); o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t+0.9); }); }
+      playGlitch() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; const bp = this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=0.8; const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.24,t); ng.gain.exponentialRampToValueAtTime(0.001,t+0.38); s.connect(bp); bp.connect(ng); ng.connect(this.ctx.destination); s.start(t); s.stop(t+0.4); const o=this.ctx.createOscillator(),og=this.ctx.createGain(); o.type='square'; for(let i=0;i<8;i++) o.frequency.setValueAtTime(140+Math.random()*1400,t+i*0.045); og.gain.setValueAtTime(0.14,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.36); o.connect(og); og.connect(this.ctx.destination); o.start(t); o.stop(t+0.38); }
+    }
+    const sfx = new SoundEngine();
